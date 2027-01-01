@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050a1f">
+  <title>رحلتنا ✨</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #050a1f; color: #fff;
+      font-family: "Amiri", "Geeza Pro", Tahoma, serif;
+      touch-action: manipulation; user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #msg {
+      position: fixed; z-index: 2; left: 0; right: 0; bottom: 12%;
+      padding: 0 18px; text-align: center; font-size: clamp(18px, 5vw, 23px);
+      line-height: 1.7; text-shadow: 0 0 12px #7fb4ff; pointer-events: none;
+    }
+    #btn {
+      position: fixed; z-index: 4; bottom: calc(3% + env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%); white-space: nowrap;
+      font: 700 19px "Amiri", "Geeza Pro", Tahoma, serif;
+      color: #1a1030; background: #ffd98a; border: 0; border-radius: 30px;
+      padding: 9px 30px; box-shadow: 0 0 24px #ffd98a99;
+      display: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    #btn:active { transform: translateX(-50%) scale(.97); }
+    #card {
+      position: fixed; z-index: 3; left: 5%; right: 5%;
+      top: calc(4% + env(safe-area-inset-top)); bottom: 13%;
+      width: min(90%, 520px); margin: auto;
+      background: #0b1438eF; border: 1px solid #9fc0ff66;
+      border-radius: 22px; padding: 20px 16px; overflow-y: auto;
+      text-align: center; font-size: clamp(17px, 4.7vw, 20px);
+      line-height: 2; opacity: 0; visibility: hidden;
+      transform: translateY(40px);
+      transition: opacity 1s, transform 1s, visibility 1s;
+      scrollbar-width: thin; scrollbar-color: #7fb4ff55 transparent;
+      overscroll-behavior: contain;
+    }
+    #card.on { opacity: 1; visibility: visible; transform: none; }
+    #card p { margin-bottom: 12px; }
+    #card span { opacity: 0; transition: opacity .8s; }
+    #card span.v { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="c" aria-hidden="true"></canvas>
+  <div id="card" aria-label="الرسالة"></div>
+  <div id="msg">وصلتج نجمة… دوسي على الشاشة ✨</div>
+  <button id="btn" type="button"></button>
+
+  <script>
+    "use strict";
+
+    const $ = id => document.getElementById(id);
+    const canvas = $("c");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const card = $("card");
+    const msg = $("msg");
+    const btn = $("btn");
+
+    const TEXT = [
+      "إلى حبيبتي بالعالم الماضي و العام الجديد و كل الاعوام القادمة اتمنى يكون هذا العام شاهد على نجاحج وعلى ضحكتج وعلى ايام نعيشها سوة عسى يضل هذا الدفئ بيننا، مع أن الايام الي جمعتنا احسها قليلة و مشوارنا هسه يلا بدأ اول خطواته بس والله احس هاي البداية جانت احلى شي صار الي و عوضتني عن هواي شغلات و جودج بحياتي انطى للايام طعم ثاني و صرتي انت الشخص الي اتمنى اول شخص ابدي وياه كل سنة جديدة ، صح صارت هواي شغلات و سوء فهم بيننا و خلافات و احس إن ما عشنا كل المواسم و الذكريات سوة بس احساسي يكول إن الايام الجاية احلى بهواي و نبني علاقة كلها مودة و راحة بال و ضحك و ببداية هاي السنة اتمنى من الله تعالى يبعد عنج و عني كل شي سلبي و يضرج او يضر علاقتنا عسى هاي السنة تكون بداية خير و توفيق عليج و علينا و تكون سنة ٢٠٢٦ سنة للنسيان و نبدي بداية جديدة بالسنة الجديدة و بداية عمر طويل نعيشه سوة بنفس الحب و الصفاء",
+      "و احب اكلج كل عام وانت بخير يارب متشوفين شر",
+      "وكل عام واحنا سوة و اتمنى كل عام نتقرب لبعض اكثر من الي قبله و سنة سعيدة عليج",
+      "احبج هواي بطتي 💞🫂"
+    ];
+
+    // ضع ملف song.mp3 بجانب index.html حتى تعمل الموسيقى.
+    const song = new Audio("./song.mp3");
+    song.loop = true;
+    song.preload = "auto";
+
+    let W = 0, H = 0, stage = 0;
+    let dots = [], bits = [], lamps = [], words = [];
+    let wi = 0, wt = 0, opened = 0, fw = 0, hold = 0;
+    let cur = null, last = 0;
+    let shoot = { a: 0 };
+
+    function sprite(col) {
+      const s = document.createElement("canvas");
+      s.width = s.height = 32;
+      const q = s.getContext("2d");
+      const g = q.createRadialGradient(16, 16, 0, 16, 16, 16);
+      g.addColorStop(0, "#fff");
+      g.addColorStop(.25, col);
+      g.addColorStop(1, "transparent");
+      q.fillStyle = g;
+      q.fillRect(0, 0, 32, 32);
+      return s;
+    }
+    const SP = ["#ffd98a", "#ff6fa5", "#7fb4ff", "#c99bff"].map(sprite);
+
+    const stars = Array.from({ length: 160 }, () => ({
+      x: Math.random(), y: Math.random(),
+      s: 2 + Math.random() * 5, p: Math.random() * 7
+    }));
+
+    function size() {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.round(W * ratio);
+      canvas.height = Math.round(H * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      if (cur) form(cur[0], cur[1]);
+    }
+    window.addEventListener("resize", size, { passive: true });
+    size();
+
+    function form(text, col) {
+      cur = [text, col];
+      const off = document.createElement("canvas");
+      off.width = Math.max(1, Math.floor(W));
+      off.height = 160;
+      const q = off.getContext("2d");
+      q.direction = "rtl";
+      q.textAlign = "center";
+      q.textBaseline = "middle";
+
+      let fontSize = Math.min(90, Math.max(34, W * .17));
+      do {
+        q.font = `bold ${fontSize}px serif`;
+        if (q.measureText(text).width <= W * .9 || fontSize <= 28) break;
+        fontSize -= 3;
+      } while (fontSize > 25);
+
+      q.fillStyle = "#fff";
+      q.fillText(text, W / 2, 80);
+      const pixels = q.getImageData(0, 0, off.width, off.height).data;
+      const points = [];
+      for (let y = 0; y < 160; y += 3) {
+        for (let xx = 0; xx < off.width; xx += 3) {
+          if (pixels[(y * off.width + xx) * 4 + 3] > 140) {
+            points.push([xx, H * .4 + y - 80]);
+          }
+        }
+      }
+
+      const count = Math.min(900, points.length);
+      const step = count ? points.length / count : 1;
+      const previous = dots;
+      dots = Array.from({ length: count }, (_, k) => {
+        const point = points[Math.floor(k * step)];
+        const old = previous[k];
+        return {
+          x: old ? old.x : Math.random() * W,
+          y: old ? old.y : Math.random() * H,
+          tx: point[0], ty: point[1], c: col,
+          v: .04 + Math.random() * .05
+        };
+      });
+    }
+
+    function burst(px, py, col, heart = false) {
+      for (let k = 0; k < 60; k++) {
+        const a = k / 60 * Math.PI * 2;
+        let vx = Math.cos(a) * (.05 + Math.random() * .1);
+        let vy = Math.sin(a) * (.05 + Math.random() * .1);
+        if (heart) {
+          vx = Math.sin(a) ** 3 * .17;
+          vy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a)
+            - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * .011;
+        }
+        bits.push({ x: px, y: py, vx, vy, a: 1, c: col });
+      }
+    }
+
+    const days = Math.floor((Date.now() - new Date(2023, 6, 1).getTime()) / 86400000)
+      .toLocaleString("ar-IQ");
+    const INTRO = [
+      ["١ / ٧ / ٢٠٢٣", 0, "يوم بدت حكايتنا"],
+      [days + " يوم", 2, "وكل يوم بيهم إلج"],
+      ["بطتي", 1, "وبعدني أحبج"]
+    ];
+
+    function intro(index) {
+      if (stage !== 1) return;
+      if (index >= INTRO.length) return lanterns();
+      const [text, color, message] = INTRO[index];
+      form(text, color);
+      msg.textContent = message;
+      window.setTimeout(() => intro(index + 1), 3600);
+    }
+
+    const WHY = [
+      "ضحكتج تنور يومي",
+      "جودج انطى للأيام طعم ثاني",
+      "عوضتيني عن هواي شغلات",
+      "وياج ألكه راحة بالي",
+      "أريد كل سنة أبديها وياج"
+    ];
+
+    function lanterns() {
+      stage = 2;
+      dots = [];
+      msg.textContent = "طيّري الفوانيس… دوسي على كل واحد 🏮";
+      lamps = WHY.map((text, i) => ({
+        x: (i % 3 + .5) / 3 + (i > 2 ? .17 : 0),
+        y: .25 + (i > 2 ? .25 : 0),
+        rise: 1, text, open: 0, p: i * 1.7, px: 0, py: 0
+      }));
+    }
+
+    function letter() {
+      stage = 3;
+      btn.style.display = "none";
+      msg.textContent = "";
+      card.innerHTML = "";
+      card.classList.add("on");
+      words = [];
+      wi = 0;
+      wt = 0;
+
+      TEXT.forEach(text => {
+        const p = document.createElement("p");
+        text.split(/\s+/).forEach(word => {
+          const span = document.createElement("span");
+          span.textContent = word;
+          p.append(span, document.createTextNode(" "));
+          words.push(span);
+        });
+        card.append(p);
+      });
+    }
+
+    function finale() {
+      stage = 4;
+      btn.style.display = "none";
+      card.classList.remove("on");
+      let index = 0;
+      const sequence = ["٣", "٢", "١", "٢٠٢٧", "أحبج"];
+
+      function step() {
+        form(sequence[index], index < 3 ? 2 : index === 3 ? 0 : 1);
+        index++;
+        if (index === 4) stage = 5;
+        if (index < sequence.length) {
+          window.setTimeout(step, index < 4 ? 1100 : 4000);
+        } else {
+          msg.textContent = "كل عام واحنا سوة يا بطتي 💞";
+          btn.textContent = "↻ من جديد";
+          btn.style.display = "block";
+        }
+      }
+      step();
+    }
+
+    function startMusic() {
+      if (song.paused) song.play().catch(() => {
+        // بعض المتصفحات تمنع التشغيل إذا لم يكن هناك تفاعل مباشر.
+      });
+    }
+
+    btn.addEventListener("click", event => {
+      event.stopPropagation();
+      startMusic();
+      if (stage === 2) letter();
+      else if (stage === 3) finale();
+      else window.location.reload();
+    });
+
+    window.addEventListener("click", event => {
+      if (event.target === btn || event.target.closest("#card")) return;
+      startMusic();
+
+      if (stage === 0) {
+        stage = 1;
+        intro(0);
+        return;
+      }
+      if (stage === 2) {
+        const lamp = lamps.find(item =>
+          Math.hypot(item.px - event.clientX, item.py - event.clientY) < 48
+        );
+        if (lamp) {
+          msg.textContent = lamp.text;
+          burst(lamp.px, lamp.py, 0, true);
+          if (!lamp.open) {
+            lamp.open = 1;
+            opened++;
+            if (opened === lamps.length) {
+              btn.textContent = "اقري رسالتي 💌";
+              btn.style.display = "block";
+            }
+          }
+          return;
+        }
+      }
+      burst(event.clientX, event.clientY, 1, true);
+    });
+
+    ["pointerdown", "touchmove", "wheel"].forEach(name => {
+      card.addEventListener(name, () => { hold = Date.now() + 4000; }, { passive: true });
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) song.pause();
+      else if (stage > 0) startMusic();
+    });
+
+    function drawDot(spriteIndex, px, py, radius) {
+      const index = Math.max(0, Math.min(SP.length - 1, spriteIndex | 0));
+      ctx.drawImage(SP[index], px - radius, py - radius, radius * 2, radius * 2);
+    }
+
+    function loop(time) {
+      const dt = Math.min(time - last || 16, 50);
+      const k = dt / 16.67;
+      last = time;
+
+      ctx.globalCompositeOperation = "source-over";
+      const gradient = ctx.createLinearGradient(0, 0, 0, H);
+      gradient.addColorStop(0, "#030716");
+      gradient.addColorStop(1, "#1d1648");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = "#fff3c8";
+      ctx.shadowColor = "#ffe9a0";
+      ctx.shadowBlur = 30;
+      ctx.beginPath();
+      ctx.arc(W * .16, H * .09, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.globalCompositeOperation = "lighter";
+      stars.forEach(star => {
+        ctx.globalAlpha = .5 + .5 * Math.sin(time / 700 + star.p);
+        drawDot(2, star.x * W, star.y * H, star.s);
+      });
+
+      if (!shoot.a && Math.random() < .008) {
+        shoot = { x: W * (.4 + Math.random() * .6), y: Math.random() * H * .3, a: 1 };
+      }
+      if (shoot.a) {
+        shoot.x -= 6 * k;
+        shoot.y += 3 * k;
+        shoot.a = Math.max(0, shoot.a - .02 * k);
+        for (let i = 0; i < 14; i++) {
+          ctx.globalAlpha = shoot.a * (1 - i / 14);
+          drawDot(2, shoot.x + i * 7, shoot.y - i * 3.5, 5);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      lamps.forEach(lamp => {
+        if (stage !== 2) return;
+        lamp.rise *= Math.pow(.97, k);
+        lamp.px = lamp.x * W + Math.sin(time / 900 + lamp.p) * 9;
+        lamp.py = (lamp.y + lamp.rise) * H + Math.sin(time / 600 + lamp.p) * 7;
+        drawDot(0, lamp.px, lamp.py, lamp.open ? 75 : 55);
+
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = lamp.open ? "#ff7a9c" : "#ff9d3c";
+        ctx.beginPath();
+        ctx.moveTo(lamp.px - 18, lamp.py - 28);
+        ctx.quadraticCurveTo(lamp.px, lamp.py - 40, lamp.px + 18, lamp.py - 28);
+        ctx.lineTo(lamp.px + 25, lamp.py + 12);
+        ctx.lineTo(lamp.px + 14, lamp.py + 28);
+        ctx.lineTo(lamp.px - 14, lamp.py + 28);
+        ctx.lineTo(lamp.px - 25, lamp.py + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalCompositeOperation = "lighter";
+        drawDot(0, lamp.px, lamp.py + 14, 20);
+      });
+
+      dots.forEach(dot => {
+        const ease = 1 - Math.pow(1 - dot.v, k);
+        dot.x += (dot.tx - dot.x) * ease;
+        dot.y += (dot.ty - dot.y) * ease;
+        drawDot(dot.c, dot.x + Math.sin(time / 400 + dot.ty) * .8, dot.y, 3.6);
+      });
+
+      bits.forEach(bit => {
+        bit.x += bit.vx * dt;
+        bit.y += bit.vy * dt;
+        bit.vy += .000035 * dt;
+        bit.a -= .0007 * dt;
+        if (bit.a > 0) {
+          ctx.globalAlpha = bit.a;
+          drawDot(bit.c, bit.x, bit.y, 5);
+        }
+      });
+      ctx.globalAlpha = 1;
+      bits = bits.filter(bit => bit.a > 0);
+
+      if (stage === 3 && wi < words.length && (wt += dt) > 260) {
+        wt = 0;
+        const span = words[wi++];
+        span.classList.add("v");
+        const overflow = span.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom + 20;
+        if (overflow > 0 && Date.now() > hold) card.scrollTop += overflow;
+        if (wi === words.length) {
+          btn.textContent = "مفاجأة أخيرة 🎆";
+          btn.style.display = "block";
+        }
+      }
+
+      if (stage === 5 && time > fw) {
+        fw = time + 650;
+        burst(W * (.15 + Math.random() * .7), H * (.12 + Math.random() * .6),
+          Math.floor(Math.random() * 4), Math.random() < .4);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
